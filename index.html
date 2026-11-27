@@ -20,16 +20,12 @@
         .tab-btn:hover { background-color: #eee; }
         .tab-btn.active { background-color: #2c3e50; color: white; border-color: #2c3e50; }
 
-        .container { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; }
-        .card { border: 1px solid #ddd; padding: 20px; width: 150px; border-radius: 12px; background-color: white; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .container { display: flex; justify-content: center; margin-bottom: 20px; }
+        .card { border: 1px solid #ddd; padding: 24px; width: 220px; border-radius: 12px; background-color: white; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
         button { padding: 12px 24px; font-size: 16px; font-weight: bold; cursor: pointer; color: white; border: none; border-radius: 6px; width: 100%; transition: background 0.2s; }
 
-        .btn-superposition { background-color: #3498db; }
-        .btn-superposition:hover { background-color: #2980b9; }
-        .btn-quantum { background-color: #9b59b6; }
-        .btn-quantum:hover { background-color: #8e44ad; }
-        .btn-entanglement { background-color: #e67e22; }
-        .btn-entanglement:hover { background-color: #d35400; }
+        .btn-count { background-color: #3498db; padding: 18px 24px; font-size: 20px; }
+        .btn-count:hover { background-color: #2980b9; }
 
         .btn-control { width: auto; padding: 12px 30px; font-size: 16px; margin: 10px 10px 0 10px; font-weight: bold; }
         .btn-undo { background-color: #7f8c8d; }
@@ -38,7 +34,7 @@
         .btn-reset:hover { background-color: #c0392b; }
 
         p { font-size: 18px; margin-top: 15px; color: #333; }
-        .count-num { font-size: 24px; font-weight: bold; color: #2c3e50; }
+        .count-num { font-size: 32px; font-weight: bold; color: #2c3e50; }
 
         .status { margin-top: 20px; font-size: 13px; color: #999; }
         .status.error { color: #c0392b; font-weight: bold; }
@@ -46,37 +42,23 @@
 </head>
 <body>
 
-    <h2>양자역학 상태별 수량 체크</h2>
+    <h2>수량 체크</h2>
 
     <div class="tabs" id="tabs"></div>
 
     <div class="container">
         <div class="card">
-            <button class="btn-superposition" onclick="increase('superposition')">중첩</button>
-            <p>수량: <span id="superposition-count" class="count-num">0</span></p>
-        </div>
-
-        <div class="card">
-            <button class="btn-quantum" onclick="increase('quantum')">양자</button>
-            <p>수량: <span id="quantum-count" class="count-num">0</span></p>
-        </div>
-
-        <div class="card">
-            <button class="btn-entanglement" onclick="increase('entanglement')">얽힘</button>
-            <p>수량: <span id="entanglement-count" class="count-num">0</span></p>
+            <button class="btn-count" onclick="increase()">+1</button>
+            <p>수량: <span id="count" class="count-num">0</span></p>
         </div>
     </div>
 
     <button class="btn-control btn-undo" onclick="undo()">이전으로</button>
-    <button class="btn-control btn-reset" onclick="resetAll()">모든 수량 초기화 (Reset)</button>
+    <button class="btn-control btn-reset" onclick="resetAll()">수량 초기화 (Reset)</button>
 
     <p class="status" id="status">연결 중...</p>
 
     <script>
-        // ================================================================
-        // 1) 아래 firebaseConfig를 본인의 Firebase 프로젝트 값으로 반드시 교체하세요.
-        //    Firebase 콘솔 > 프로젝트 설정 > 일반 > "내 앱" 에서 확인 가능합니다.
-        // ================================================================
         const firebaseConfig = {
             apiKey: "AIzaSyDRYqC853b18ktLoQuAnzKAPq2crfxM39s",
             authDomain: "project-8621353073342609701.firebaseapp.com",
@@ -90,24 +72,19 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
+        // 11/28, 11/29 이틀만 사용
         const TABS = [
-            { label: '7/25', key: '7-25' },
-            { label: '7/26', key: '7-26' },
-            { label: '8/1',  key: '8-1'  },
-            { label: '8/2',  key: '8-2'  },
-            { label: '8/8',  key: '8-8'  },
-            { label: '8/9',  key: '8-9'  },
-            { label: '8/15',  key: '8-15'  },
-            { label: '8/16',  key: '8-16'  },
+            { label: '11/28', key: '11-28' },
+            { label: '11/29', key: '11-29' },
         ];
 
         let activeTab = TABS[0].key;
-        let counts = { superposition: 0, quantum: 0, entanglement: 0 };
+        let count = 0;
         let history = [];
         let currentRef = null; // 현재 실시간으로 구독 중인 Firebase 참조
 
         function emptyState() {
-            return { counts: { superposition: 0, quantum: 0, entanglement: 0 }, history: [] };
+            return { count: 0, history: [] };
         }
 
         function tabRef(tabKey) {
@@ -127,9 +104,7 @@
         }
 
         function updateDisplay() {
-            for (let key in counts) {
-                document.getElementById(`${key}-count`).textContent = counts[key];
-            }
+            document.getElementById('count').textContent = count;
         }
 
         function setStatus(text, isError) {
@@ -138,8 +113,7 @@
             el.className = 'status' + (isError ? ' error' : '');
         }
 
-        // 탭을 바꾸면: 이전 탭 구독을 끊고, 새 탭을 실시간(on 'value')으로 구독한다.
-        // 이 리스너는 DB 값이 바뀔 때마다(내가 눌러도, 다른 사람이 눌러도) 즉시 호출된다.
+        // 탭을 바꾸면: 이전 탭 구독을 끊고, 새 탭을 실시간으로 구독한다.
         function switchTab(tabKey) {
             if (currentRef) currentRef.off();
             activeTab = tabKey;
@@ -149,7 +123,7 @@
             currentRef = tabRef(tabKey);
             currentRef.on('value', snapshot => {
                 const val = snapshot.val() || emptyState();
-                counts = val.counts || emptyState().counts;
+                count = typeof val.count === 'number' ? val.count : 0;
                 history = val.history || [];
                 updateDisplay();
                 setStatus('실시간 연결됨 · ' + new Date().toLocaleTimeString('ko-KR'));
@@ -158,16 +132,18 @@
             });
         }
 
-        // 트랜잭션으로 증가 처리 (여러 사람이 동시에 눌러도 값이 씹히지 않도록 원자적으로 처리)
-        function increase(type) {
+        function getCount(state) {
+            return typeof state.count === 'number' ? state.count : 0;
+        }
+
+        // 트랜잭션으로 증가 처리 (여러 사람이 동시에 눌러도 값이 씹히지 않도록)
+        function increase() {
             tabRef(activeTab).transaction(current => {
                 const state = current || emptyState();
-                const newHistory = (state.history || []).concat([{ ...state.counts }]);
-                if (newHistory.length > 50) newHistory.shift(); // 히스토리 최대 50개까지만 보관
-                return {
-                    counts: { ...state.counts, [type]: (state.counts[type] || 0) + 1 },
-                    history: newHistory
-                };
+                const c = getCount(state);
+                const newHistory = (state.history || []).concat([c]);
+                if (newHistory.length > 50) newHistory.shift(); // 히스토리 최대 50개
+                return { count: c + 1, history: newHistory };
             });
         }
 
@@ -181,16 +157,16 @@
                 if (!state.history || state.history.length === 0) return state;
                 const newHistory = [...state.history];
                 const previous = newHistory.pop();
-                return { counts: previous, history: newHistory };
+                return { count: previous, history: newHistory };
             });
         }
 
         function resetAll() {
             tabRef(activeTab).transaction(current => {
                 const state = current || emptyState();
-                const newHistory = (state.history || []).concat([{ ...state.counts }]);
+                const newHistory = (state.history || []).concat([getCount(state)]);
                 if (newHistory.length > 50) newHistory.shift();
-                return { counts: { superposition: 0, quantum: 0, entanglement: 0 }, history: newHistory };
+                return { count: 0, history: newHistory };
             });
         }
 
